@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "389655524565",
+    "firebase_url": "https://bharatchat-d37fa-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "bharatchat-d37fa",
+    "storage_bucket": "bharatchat-d37fa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:389655524565:android:9257140e324e43aeef9e5c",
+        "android_client_info": {
+          "package_name": "com.bharatchat.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "389655524565-iklov5h9rj583nb93b5c9hncbdfob399.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAOsadpnBHYR5OGh3kWzLDrNjy4XLHhO_Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "389655524565-iklov5h9rj583nb93b5c9hncbdfob399.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

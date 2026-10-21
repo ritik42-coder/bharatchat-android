@@ -1,0 +1,2 @@
+Put the file  google-services.json  (downloaded from Firebase) INTO THIS FOLDER (android/app),
+next to this text file. Without it the build stops with a clear message.

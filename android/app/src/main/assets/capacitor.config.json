@@ -1,0 +1,17 @@
+{
+	"appId": "com.bharatchat.app",
+	"appName": "BharatChat",
+	"webDir": "www",
+	"backgroundColor": "#0b0d14",
+	"server": {
+		"url": "https://bharatchatind.netlify.app/index.html",
+		"cleartext": false,
+		"allowNavigation": [
+			"bharatchatind.netlify.app"
+		]
+	},
+	"android": {
+		"allowMixedContent": false,
+		"appendUserAgent": "BharatChatApp"
+	}
+}
