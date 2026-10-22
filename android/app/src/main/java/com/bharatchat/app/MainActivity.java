@@ -14,27 +14,39 @@ import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentActivity;
 
 import com.getcapacitor.BridgeActivity;
 import com.google.firebase.messaging.FirebaseMessaging;
 
 import org.json.JSONObject;
 
+import java.util.concurrent.Executor;
+
 /**
- * The BharatChat app = your website inside Capacitor's WebView + this native part.
- * The website talks to the native part through the "BharatNative" object.
+ * BharatChat = website inside Capacitor WebView + native code.
+ * - App Lock with real fingerprint (BiometricPrompt)
+ * - Incoming call full-screen bypasses lock
+ * - Hardware BACK button closes the whole application
  */
 public class MainActivity extends BridgeActivity {
 
-    /** true while the app is on screen (the website then shows its own banners). */
     public static volatile boolean isForeground = false;
 
     private static String pendingIntentJson = null;
     private ActivityResultLauncher<String> notifPermLauncher;
+
+    private BiometricPrompt biometricPrompt;
+    private BiometricPrompt.PromptInfo promptInfo;
+    private volatile boolean bioInProgress = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -47,6 +59,51 @@ public class MainActivity extends BridgeActivity {
         WebView wv = getBridge().getWebView();
         wv.addJavascriptInterface(new NativeBridge(), "BharatNative");
         handleIntent(getIntent());
+
+        setupBiometric();
+        setupBackClosesApp();
+    }
+
+    /** Hardware / gesture BACK always exits the whole app. */
+    private void setupBackClosesApp() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                callJs("window.bcNativeBack && window.bcNativeBack()");
+                finishAndRemoveTask();
+            }
+        });
+    }
+
+    private void setupBiometric() {
+        Executor executor = ContextCompat.getMainExecutor(this);
+        biometricPrompt = new BiometricPrompt((FragmentActivity) this, executor,
+                new BiometricPrompt.AuthenticationCallback() {
+                    @Override
+                    public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                        bioInProgress = false;
+                        callJs("window.bcNativeBioResult && window.bcNativeBioResult(true)");
+                    }
+
+                    @Override
+                    public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
+                        bioInProgress = false;
+                        callJs("window.bcNativeBioResult && window.bcNativeBioResult(false)");
+                    }
+
+                    @Override
+                    public void onAuthenticationFailed() {
+                        // keep prompt open
+                    }
+                });
+
+        promptInfo = new BiometricPrompt.PromptInfo.Builder()
+                .setTitle("BharatChat")
+                .setSubtitle("Unlock with fingerprint")
+                .setDescription("Confirm your identity to open the app")
+                .setNegativeButtonText("Use password")
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                .build();
     }
 
     @Override
@@ -60,7 +117,7 @@ public class MainActivity extends BridgeActivity {
     public void onStart() {
         super.onStart();
         isForeground = true;
-        NotificationHelper.cancelCall(this);   // the website shows its own ringing screen now
+        NotificationHelper.cancelCall(this);
     }
 
     @Override
@@ -73,7 +130,6 @@ public class MainActivity extends BridgeActivity {
         super.onStop();
     }
 
-    /** Called when the app is opened from a notification (answer a call / open a chat). */
     private void handleIntent(Intent i) {
         if (i == null) return;
         String action = i.getStringExtra(Config.X_ACTION);
@@ -92,11 +148,14 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {}
 
         if ("answer".equals(action) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true);   // let the call screen show over the lock screen
+            setShowWhenLocked(true);
             setTurnScreenOn(true);
         }
         i.removeExtra(Config.X_ACTION);
         callJs("window.bcNativeIntent && window.bcNativeIntent()");
+        if ("answer".equals(action)) {
+            callJs("window.BC_APP_LOCK && window.BC_APP_LOCK.setCallBypass(true)");
+        }
     }
 
     private static String nz(String s) { return s == null ? "" : s; }
@@ -110,13 +169,11 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    // ═════════════════════════ what the website can call ═════════════════════════
     private class NativeBridge {
 
         @JavascriptInterface
         public boolean isNative() { return true; }
 
-        /** website → native: who is logged in (needed to save the token when it refreshes) */
         @JavascriptInterface
         public void setUser(String id, String name) {
             getSharedPreferences(Config.PREFS, MODE_PRIVATE).edit()
@@ -132,7 +189,6 @@ public class MainActivity extends BridgeActivity {
             return s == null ? "" : s;
         }
 
-        /** asks Firebase for this phone's token; the answer comes back via window.bcNativeToken(token) */
         @JavascriptInterface
         public void requestToken() {
             try {
@@ -164,13 +220,42 @@ public class MainActivity extends BridgeActivity {
                 if (pm != null) battery = pm.isIgnoringBatteryOptimizations(getPackageName());
                 o.put("battery", battery);
                 o.put("sdk", Build.VERSION.SDK_INT);
+                o.put("biometric", isBiometricAvailable());
                 return o.toString();
             } catch (Exception e) {
                 return "{}";
             }
         }
 
-        /** Android 13+ shows the real "Allow notifications?" pop-up. Result → window.bcNativePerm(true/false) */
+        @JavascriptInterface
+        public boolean isBiometricAvailable() {
+            try {
+                BiometricManager bm = BiometricManager.from(MainActivity.this);
+                int can = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK);
+                return can == BiometricManager.BIOMETRIC_SUCCESS;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void verifyBiometric() {
+            runOnUiThread(() -> {
+                if (bioInProgress) return;
+                if (!isBiometricAvailable()) {
+                    callJs("window.bcNativeBioResult && window.bcNativeBioResult(false)");
+                    return;
+                }
+                bioInProgress = true;
+                try {
+                    biometricPrompt.authenticate(promptInfo);
+                } catch (Exception e) {
+                    bioInProgress = false;
+                    callJs("window.bcNativeBioResult && window.bcNativeBioResult(false)");
+                }
+            });
+        }
+
         @JavascriptInterface
         public void askNotificationPermission() {
             runOnUiThread(() -> {
@@ -215,6 +300,11 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void clearCallNotification() {
             NotificationHelper.cancelCall(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void exitApp() {
+            runOnUiThread(() -> finishAndRemoveTask());
         }
     }
 
