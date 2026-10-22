@@ -2,12 +2,10 @@
   "name": "bharatchat-android",
   "version": "1.0.0",
   "private": true,
-  "description": "BharatChat native Android app (Capacitor + biometric lock)",
+  "description": "BharatChat native Android app (Capacitor wrapper + native notifications and call screen)",
   "dependencies": {
     "@capacitor/android": "7.6.9",
-    "@capacitor/core": "7.6.9",
-    "@capacitor/app": "7.6.9",
-    "@capgo/capacitor-native-biometric": "^6.0.0"
+    "@capacitor/core": "7.6.9"
   },
   "devDependencies": {
     "@capacitor/cli": "7.6.9"
