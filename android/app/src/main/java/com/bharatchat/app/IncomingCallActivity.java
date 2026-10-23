@@ -15,10 +15,6 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-/**
- * Luxury full-screen incoming call (WebView UI)
- * Answer/Decline still use the original working logic.
- */
 public class IncomingCallActivity extends Activity {
 
     private String kind = "voice", name = "", callerId = "", calleeId = "", callId = "";
@@ -85,21 +81,26 @@ public class IncomingCallActivity extends Activity {
             @JavascriptInterface
             public void onCallAction(String action) {
                 runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        if ("answer".equals(action)) answer();
-                        else decline();
+                    @Override
+                    public void run() {
+                        if ("answer".equals(action)) {
+                            answer();
+                        } else {
+                            decline();
+                        }
                     }
                 });
             }
         }, "BharatNative");
 
-        // Load luxury UI from assets
         webView.loadUrl("file:///android_asset/incoming_call.html");
 
-        // Close if caller hangs up
         endedReceiver = new BroadcastReceiver() {
-            @Override public void onReceive(Context c, Intent in) {
-                if (!finished) finish();
+            @Override
+            public void onReceive(Context c, Intent in) {
+                if (!finished) {
+                    finish();
+                }
             }
         };
         IntentFilter f = new IntentFilter(Config.ACTION_CALL_ENDED);
@@ -109,15 +110,16 @@ public class IncomingCallActivity extends Activity {
             registerReceiver(endedReceiver, f);
         }
 
-        // Auto timeout (same as original)
         handler.postDelayed(new Runnable() {
-            @Override public void run() {
-                if (!finished) finish();
+            @Override
+            public void run() {
+                if (!finished) {
+                    finish();
+                }
             }
         }, Config.CALL_TIMEOUT_MS);
     }
 
-    /** SAME working logic as original app */
     private void answer() {
         if (finished) return;
         finished = true;
@@ -131,8 +133,50 @@ public class IncomingCallActivity extends Activity {
         finish();
     }
 
-    /** SAME working logic as original app */
     private void decline() {
         if (finished) return;
         finished = true;
-        final String k = kind, ci = callId, cr = callerId, ce = calleeId;
+        final String k = kind;
+        final String ci = callId;
+        final String cr = callerId;
+        final String ce = calleeId;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    CallActions.decline(k, ci, cr, ce);
+                } catch (Exception ignored) {
+                }
+            }
+        }).start();
+        try {
+            NotificationHelper.cancelCall(this);
+        } catch (Exception ignored) {
+        }
+        finish();
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
+        if (endedReceiver != null) {
+            try {
+                unregisterReceiver(endedReceiver);
+            } catch (Exception ignored) {
+            }
+        }
+        try {
+            if (webView != null) {
+                webView.loadUrl("about:blank");
+                webView.destroy();
+            }
+        } catch (Exception ignored) {
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        // ignore back button during incoming call
+    }
+}
