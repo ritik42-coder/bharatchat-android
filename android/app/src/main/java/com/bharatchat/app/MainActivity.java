@@ -375,21 +375,6 @@ public class MainActivity extends BridgeActivity {
     public class NativeBridge {
 
         @JavascriptInterface
-        public void saveUserId(String userId) {
-            if (userId == null) return;
-            getSharedPreferences(Config.PREFS, MODE_PRIVATE).edit().putString(Config.P_USER_ID, userId).apply();
-            try {
-                FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
-                    if (task.isSuccessful() && task.getResult() != null) {
-                        String t = task.getResult();
-                        getSharedPreferences(Config.PREFS, MODE_PRIVATE).edit().putString(Config.P_TOKEN, t).apply();
-                        new Thread(() -> CallActions.saveToken(userId, t)).start();
-                    }
-                });
-            } catch (Exception ignored) {}
-        }
-
-        @JavascriptInterface
         public void getToken() {
             try {
                 FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
