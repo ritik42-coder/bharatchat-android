@@ -1,21 +1,24 @@
 package com.bharatchat.app;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 import android.view.WindowManager;
-import android.webkit.JavascriptInterface;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
+import android.widget.TextView;
 
+/** Full-screen incoming call. Shows over lock screen. DO NOT break answer/decline. */
 public class IncomingCallActivity extends Activity {
 
     private String kind = "voice", name = "", callerId = "", calleeId = "", callId = "";
-    private WebView webView;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private BroadcastReceiver endedReceiver;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -25,13 +28,13 @@ public class IncomingCallActivity extends Activity {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
         } else {
-            getWindow().addFlags(
-                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                            | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                            | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-            );
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                    | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                    | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
         }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        setContentView(R.layout.activity_incoming_call);
 
         Intent i = getIntent();
         if (i != null) {
@@ -42,86 +45,59 @@ public class IncomingCallActivity extends Activity {
             if (i.getStringExtra(Config.X_CALL_ID) != null) callId = i.getStringExtra(Config.X_CALL_ID);
         }
 
-        webView = new WebView(this);
-        setContentView(webView);
+        String shownName = name.isEmpty() ? "Unknown" : name;
+        ((TextView) findViewById(R.id.callAvatar)).setText(shownName.substring(0, 1).toUpperCase());
+        ((TextView) findViewById(R.id.callName)).setText(shownName);
+        ((TextView) findViewById(R.id.callLabel)).setText(
+                "video".equals(kind) ? "BharatChat video call" : "BharatChat voice call");
 
-        WebSettings s = webView.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setAllowFileAccess(true);
-        s.setMediaPlaybackRequiresUserGesture(false);
-
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                String shown = (name == null || name.isEmpty()) ? "Unknown" : name;
-                String safe = shown.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ");
-                view.evaluateJavascript(
-                        "(function(){ try {"
-                                + "var h=document.querySelector('h1'); if(h) h.innerText='" + safe + "';"
-                                + "} catch(e){} })();",
-                        null
-                );
-            }
+        findViewById(R.id.btnAnswer).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { answer(); }
+        });
+        findViewById(R.id.btnDecline).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { decline(); }
         });
 
-        webView.addJavascriptInterface(new Object() {
-            @JavascriptInterface
-            public void onCallAction(String action) {
-                runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        if ("answer".equals(action)) {
-                            doAnswer();
-                        } else {
-                            doDecline();
-                        }
-                    }
-                });
-            }
-        }, "BharatNative");
+        endedReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent in) { finish(); }
+        };
+        IntentFilter f = new IntentFilter(Config.ACTION_CALL_ENDED);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(endedReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(endedReceiver, f);
+        }
 
-        webView.loadUrl("file:///android_asset/incoming_call.html");
-
-        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-            @Override public void run() {
-                if (!isFinishing()) finish();
-            }
-        }, 60000);
+        handler.postDelayed(new Runnable() {
+            @Override public void run() { finish(); }
+        }, Config.CALL_TIMEOUT_MS);
     }
 
-    private void doAnswer() {
-        try {
-            Intent main = new Intent(this, MainActivity.class);
-            main.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            main.putExtra(Config.X_KIND, kind);
-            main.putExtra(Config.X_CALLER_NAME, name);
-            main.putExtra(Config.X_CALLER_ID, callerId);
-            main.putExtra(Config.X_CALLEE_ID, calleeId);
-            main.putExtra(Config.X_CALL_ID, callId);
-            main.putExtra("bc_call_action", "answer");
-            startActivity(main);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+    private void answer() {
+        Intent open = NotificationHelper.answerIntent(this, kind, name, callerId, calleeId, callId);
+        startActivity(open);
+        NotificationHelper.cancelCall(this);
         finish();
     }
 
-    private void doDecline() {
-        try {
-            Intent broadcast = new Intent(this, CallActionReceiver.class);
-            broadcast.putExtra(Config.X_CALL_ID, callId);
-            broadcast.putExtra(Config.X_CALLER_ID, callerId);
-            broadcast.putExtra(Config.X_CALLEE_ID, calleeId);
-            broadcast.putExtra(Config.X_KIND, kind);
-            sendBroadcast(broadcast);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+    private void decline() {
+        final String k = kind, ci = callId, cr = callerId, ce = calleeId;
+        new Thread(new Runnable() {
+            @Override public void run() { CallActions.decline(k, ci, cr, ce); }
+        }).start();
+        NotificationHelper.cancelCall(this);
         finish();
     }
 
     @Override
-    public void onBackPressed() {
-        doDecline();
+    protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
+        if (endedReceiver != null) {
+            try { unregisterReceiver(endedReceiver); } catch (Exception ignored) {}
+        }
+        super.onDestroy();
     }
+
+    @Override
+    public void onBackPressed() { /* ignore */ }
 }
