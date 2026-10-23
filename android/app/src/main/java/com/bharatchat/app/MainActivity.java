@@ -2,47 +2,69 @@ package com.bharatchat.app;
 
 import android.Manifest;
 import android.app.NotificationManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.PowerManager;
+import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
+import android.webkit.MimeTypeMap;
 import android.webkit.WebView;
+import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.annotation.NonNull;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.fragment.app.FragmentActivity;
 
 import com.getcapacitor.BridgeActivity;
 import com.google.firebase.messaging.FirebaseMessaging;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Executor;
 
 /**
  * BharatChat = website inside Capacitor WebView + native code.
- * - App Lock with real fingerprint (BiometricPrompt)
- * - Incoming call full-screen bypasses lock
- * - Hardware BACK button closes the whole application
+ * - App Lock (BiometricPrompt)
+ * - Incoming call full-screen
+ * - Storage: save media to Download/BharatChat/
+ * - Open PDF / files with system apps
+ * - Share target: appear in Android share sheet
  */
 public class MainActivity extends BridgeActivity {
 
     public static volatile boolean isForeground = false;
 
     private static String pendingIntentJson = null;
+    private static String pendingShareJson = null;
+
     private ActivityResultLauncher<String> notifPermLauncher;
+    private ActivityResultLauncher<String[]> storagePermLauncher;
 
     private BiometricPrompt biometricPrompt;
     private BiometricPrompt.PromptInfo promptInfo;
@@ -53,23 +75,30 @@ public class MainActivity extends BridgeActivity {
         notifPermLauncher = registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted ->
                 callJs("window.bcNativePerm && window.bcNativePerm(" + (granted ? "true" : "false") + ")"));
 
+        storagePermLauncher = registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+            boolean ok = true;
+            for (Boolean v : result.values()) {
+                if (v == null || !v) { ok = false; break; }
+            }
+            callJs("window.bcNativeStoragePerm && window.bcNativeStoragePerm(" + (ok ? "true" : "false") + ")");
+        });
+
         super.onCreate(savedInstanceState);
 
         NotificationHelper.createChannels(this);
         WebView wv = getBridge().getWebView();
         wv.addJavascriptInterface(new NativeBridge(), "BharatNative");
         handleIntent(getIntent());
+        handleShareIntent(getIntent());
 
         setupBiometric();
         setupBackClosesApp();
     }
 
-    /** Hardware / gesture BACK always exits the whole app. */
     private void setupBackClosesApp() {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                callJs("window.bcNativeBack && window.bcNativeBack()");
                 finishAndRemoveTask();
             }
         });
@@ -80,20 +109,20 @@ public class MainActivity extends BridgeActivity {
         biometricPrompt = new BiometricPrompt((FragmentActivity) this, executor,
                 new BiometricPrompt.AuthenticationCallback() {
                     @Override
-                    public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                    public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
                         bioInProgress = false;
                         callJs("window.bcNativeBioResult && window.bcNativeBioResult(true)");
                     }
 
                     @Override
-                    public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
+                    public void onAuthenticationError(int errorCode, CharSequence errString) {
                         bioInProgress = false;
                         callJs("window.bcNativeBioResult && window.bcNativeBioResult(false)");
                     }
 
                     @Override
                     public void onAuthenticationFailed() {
-                        // keep prompt open
+                        // keep waiting
                     }
                 });
 
@@ -111,6 +140,7 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleIntent(intent);
+        handleShareIntent(intent);
     }
 
     @Override
@@ -158,39 +188,209 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** Handle Android share sheet → BharatChat (text, image, video, file, PDF). */
+    private void handleShareIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        String type = intent.getType();
+        if (action == null) return;
+
+        try {
+            JSONObject o = new JSONObject();
+            o.put("ts", System.currentTimeMillis());
+
+            if (Intent.ACTION_SEND.equals(action) && type != null) {
+                if ("text/plain".equals(type)) {
+                    String shared = intent.getStringExtra(Intent.EXTRA_TEXT);
+                    if (shared == null) shared = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+                    if (shared == null || shared.isEmpty()) return;
+                    o.put("kind", "text");
+                    o.put("text", shared);
+                } else {
+                    Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                    if (uri == null) return;
+                    o.put("kind", "file");
+                    o.put("mime", type);
+                    o.put("uri", uri.toString());
+                    o.put("name", queryDisplayName(uri));
+                    // copy into cache so WebView can read via base64 later
+                    String b64 = readUriAsBase64(uri);
+                    if (b64 != null) o.put("base64", b64);
+                }
+                pendingShareJson = o.toString();
+                callJs("window.bcNativeShare && window.bcNativeShare()");
+            } else if (Intent.ACTION_SEND_MULTIPLE.equals(action) && type != null) {
+                ArrayList<Uri> uris = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (uris == null || uris.isEmpty()) return;
+                JSONArray arr = new JSONArray();
+                for (Uri uri : uris) {
+                    JSONObject f = new JSONObject();
+                    f.put("uri", uri.toString());
+                    f.put("name", queryDisplayName(uri));
+                    f.put("mime", getContentResolver().getType(uri));
+                    String b64 = readUriAsBase64(uri);
+                    if (b64 != null) f.put("base64", b64);
+                    arr.put(f);
+                }
+                o.put("kind", "files");
+                o.put("files", arr);
+                pendingShareJson = o.toString();
+                callJs("window.bcNativeShare && window.bcNativeShare()");
+            }
+        } catch (Exception e) {
+            // ignore
+        }
+    }
+
+    private String queryDisplayName(Uri uri) {
+        String name = "shared_file";
+        try (Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) name = c.getString(idx);
+            }
+        } catch (Exception ignored) {}
+        if (name == null || name.isEmpty()) name = "shared_file";
+        return name;
+    }
+
+    private String readUriAsBase64(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            if (in == null) return null;
+            byte[] buf = new byte[8192];
+            int n;
+            long total = 0;
+            // limit ~25MB to avoid OOM
+            while ((n = in.read(buf)) != -1) {
+                total += n;
+                if (total > 25L * 1024 * 1024) return null;
+                out.write(buf, 0, n);
+            }
+            return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static String nz(String s) { return s == null ? "" : s; }
 
     private void callJs(final String js) {
         runOnUiThread(() -> {
             try {
-                if (getBridge() != null && getBridge().getWebView() != null)
-                    getBridge().getWebView().evaluateJavascript(js, null);
+                WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                if (wv != null) wv.evaluateJavascript(js, null);
             } catch (Exception ignored) {}
         });
     }
 
-    private class NativeBridge {
+    // ── File helpers used by NativeBridge ──
+
+    private boolean hasLegacyStoragePermission() {
+        if (Build.VERSION.SDK_INT >= 29) return true; // scoped storage / MediaStore
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private Uri saveBytesToDownloads(byte[] data, String fileName, String mime) {
+        if (fileName == null || fileName.isEmpty()) fileName = "file_" + System.currentTimeMillis();
+        if (mime == null || mime.isEmpty()) mime = guessMime(fileName);
+
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+                values.put(MediaStore.Downloads.MIME_TYPE, mime);
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/BharatChat");
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+                ContentResolver cr = getContentResolver();
+                Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) return null;
+                try (OutputStream os = cr.openOutputStream(uri)) {
+                    if (os == null) return null;
+                    os.write(data);
+                }
+                values.clear();
+                values.put(MediaStore.Downloads.IS_PENDING, 0);
+                cr.update(uri, values, null, null);
+                return uri;
+            } else {
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "BharatChat");
+                if (!dir.exists()) dir.mkdirs();
+                File out = new File(dir, fileName);
+                try (FileOutputStream fos = new FileOutputStream(out)) {
+                    fos.write(data);
+                }
+                // notify media scanner
+                Intent scan = new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
+                scan.setData(Uri.fromFile(out));
+                sendBroadcast(scan);
+                return FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", out);
+            }
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private File cacheFileFromBase64(String base64, String fileName) throws Exception {
+        byte[] data = Base64.decode(base64, Base64.DEFAULT);
+        File dir = new File(getCacheDir(), "open");
+        if (!dir.exists()) dir.mkdirs();
+        // sanitize name
+        String safe = fileName == null ? "file" : fileName.replaceAll("[^a-zA-Z0-9._\\-]", "_");
+        if (safe.isEmpty()) safe = "file";
+        File f = new File(dir, safe);
+        try (FileOutputStream fos = new FileOutputStream(f)) {
+            fos.write(data);
+        }
+        return f;
+    }
+
+    private static String guessMime(String name) {
+        String ext = "";
+        int dot = name.lastIndexOf('.');
+        if (dot >= 0) ext = name.substring(dot + 1).toLowerCase();
+        String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        if (mime != null) return mime;
+        switch (ext) {
+            case "pdf": return "application/pdf";
+            case "jpg": case "jpeg": return "image/jpeg";
+            case "png": return "image/png";
+            case "gif": return "image/gif";
+            case "webp": return "image/webp";
+            case "mp4": return "video/mp4";
+            case "webm": return "video/webm";
+            case "mp3": return "audio/mpeg";
+            case "wav": return "audio/wav";
+            case "txt": return "text/plain";
+            case "doc": return "application/msword";
+            case "docx": return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            case "xls": return "application/vnd.ms-excel";
+            case "xlsx": return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            case "zip": return "application/zip";
+            default: return "application/octet-stream";
+        }
+    }
+
+    public class NativeBridge {
 
         @JavascriptInterface
-        public boolean isNative() { return true; }
-
-        @JavascriptInterface
-        public void setUser(String id, String name) {
-            getSharedPreferences(Config.PREFS, MODE_PRIVATE).edit()
-                    .putString(Config.P_USER_ID, nz(id))
-                    .putString(Config.P_USER_NAME, nz(name))
-                    .apply();
+        public void saveUserId(String userId) {
+            if (userId == null) return;
+            getSharedPreferences(Config.PREFS, MODE_PRIVATE).edit().putString(Config.P_USER_ID, userId).apply();
+            try {
+                FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+                    if (task.isSuccessful() && task.getResult() != null) {
+                        String t = task.getResult();
+                        getSharedPreferences(Config.PREFS, MODE_PRIVATE).edit().putString(Config.P_TOKEN, t).apply();
+                        new Thread(() -> CallActions.saveToken(userId, t)).start();
+                    }
+                });
+            } catch (Exception ignored) {}
         }
 
         @JavascriptInterface
-        public String getPendingIntent() {
-            String s = pendingIntentJson;
-            pendingIntentJson = null;
-            return s == null ? "" : s;
-        }
-
-        @JavascriptInterface
-        public void requestToken() {
+        public void getToken() {
             try {
                 FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
                     String t = (task.isSuccessful() && task.getResult() != null) ? task.getResult() : "";
@@ -221,6 +421,7 @@ public class MainActivity extends BridgeActivity {
                 o.put("battery", battery);
                 o.put("sdk", Build.VERSION.SDK_INT);
                 o.put("biometric", isBiometricAvailable());
+                o.put("storage", hasLegacyStoragePermission());
                 return o.toString();
             } catch (Exception e) {
                 return "{}";
@@ -270,6 +471,115 @@ public class MainActivity extends BridgeActivity {
             });
         }
 
+        /** Request storage permission (needed on Android 9 and below for public Downloads). */
+        @JavascriptInterface
+        public void askStoragePermission() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    // MediaStore path does not need WRITE_EXTERNAL_STORAGE
+                    callJs("window.bcNativeStoragePerm && window.bcNativeStoragePerm(true)");
+                    return;
+                }
+                List<String> need = new ArrayList<>();
+                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    need.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+                }
+                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.READ_EXTERNAL_STORAGE)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    need.add(Manifest.permission.READ_EXTERNAL_STORAGE);
+                }
+                if (need.isEmpty()) {
+                    callJs("window.bcNativeStoragePerm && window.bcNativeStoragePerm(true)");
+                } else {
+                    storagePermLauncher.launch(need.toArray(new String[0]));
+                }
+            });
+        }
+
+        /**
+         * Save a file (base64) into phone Downloads/BharatChat/ folder.
+         * Returns path or empty string on failure. Called from JS after fetching blob.
+         */
+        @JavascriptInterface
+        public String saveToDownloads(String base64, String fileName, String mime) {
+            try {
+                if (base64 == null || base64.isEmpty()) return "";
+                // strip data URL prefix if present
+                int comma = base64.indexOf(',');
+                if (base64.startsWith("data:") && comma > 0) base64 = base64.substring(comma + 1);
+                byte[] data = Base64.decode(base64, Base64.DEFAULT);
+                Uri uri = saveBytesToDownloads(data, fileName, mime);
+                if (uri == null) return "";
+                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                        "Saved to Downloads/BharatChat/" + (fileName != null ? fileName : "file"),
+                        Toast.LENGTH_SHORT).show());
+                return uri.toString();
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        /**
+         * Open a file (PDF, image, video, etc.) with the best system app.
+         * base64 → cache file → FileProvider → ACTION_VIEW.
+         */
+        @JavascriptInterface
+        public void openFile(String base64, String fileName, String mime) {
+            runOnUiThread(() -> {
+                try {
+                    if (base64 == null || base64.isEmpty()) {
+                        Toast.makeText(MainActivity.this, "File not available", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    int comma = base64.indexOf(',');
+                    String pure = (base64.startsWith("data:") && comma > 0) ? base64.substring(comma + 1) : base64;
+                    File f = cacheFileFromBase64(pure, fileName != null ? fileName : "file");
+                    String m = (mime != null && !mime.isEmpty()) ? mime : guessMime(f.getName());
+                    Uri uri = FileProvider.getUriForFile(MainActivity.this,
+                            getPackageName() + ".fileprovider", f);
+                    Intent view = new Intent(Intent.ACTION_VIEW);
+                    view.setDataAndType(uri, m);
+                    view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        startActivity(Intent.createChooser(view, "Open with"));
+                    } catch (Exception e) {
+                        // fallback: open as generic
+                        view.setDataAndType(uri, "*/*");
+                        startActivity(Intent.createChooser(view, "Open with"));
+                    }
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Cannot open file", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        /** Open a remote https URL with the system browser / viewer (fallback). */
+        @JavascriptInterface
+        public void openUrl(String url) {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public String consumePendingIntent() {
+            String j = pendingIntentJson;
+            pendingIntentJson = null;
+            return j == null ? "" : j;
+        }
+
+        @JavascriptInterface
+        public String consumePendingShare() {
+            String j = pendingShareJson;
+            pendingShareJson = null;
+            return j == null ? "" : j;
+        }
+
         @JavascriptInterface
         public void openFullScreenSettings() {
             runOnUiThread(() -> {
@@ -300,6 +610,55 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void clearCallNotification() {
             NotificationHelper.cancelCall(MainActivity.this);
+        }
+
+
+        /** Web checks this to know it is running inside the real Android app. */
+        @JavascriptInterface
+        public boolean isNative() { return true; }
+
+        /** Web calls setUser(id, name) after login. */
+        @JavascriptInterface
+        public void setUser(String userId, String userName) {
+            SharedPreferences.Editor ed = getSharedPreferences(Config.PREFS, MODE_PRIVATE).edit();
+            if (userId != null) ed.putString(Config.P_USER_ID, userId);
+            if (userName != null) ed.putString(Config.P_USER_NAME, userName);
+            ed.apply();
+            if (userId != null && !userId.isEmpty()) {
+                try {
+                    FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+                        if (task.isSuccessful() && task.getResult() != null) {
+                            String t = task.getResult();
+                            getSharedPreferences(Config.PREFS, MODE_PRIVATE).edit().putString(Config.P_TOKEN, t).apply();
+                            new Thread(() -> CallActions.saveToken(userId, t)).start();
+                        }
+                    });
+                } catch (Exception ignored) {}
+            }
+        }
+
+        /** Web alias used by older code. */
+        @JavascriptInterface
+        public void saveUserId(String userId) {
+            setUser(userId, null);
+        }
+
+        /** Web asks for FCM token; result delivered via window.bcNativeToken. */
+        @JavascriptInterface
+        public void requestToken() {
+            getToken();
+        }
+
+        /** Web polls pending notification/call intents. */
+        @JavascriptInterface
+        public String getPendingIntent() {
+            return consumePendingIntent();
+        }
+
+        /** Web polls shared content from Android share sheet. */
+        @JavascriptInterface
+        public String getPendingShare() {
+            return consumePendingShare();
         }
 
         @JavascriptInterface
