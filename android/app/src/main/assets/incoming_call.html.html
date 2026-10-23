@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Ultra-Luxury Quantum Call Experience</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          },
+          colors: {
+            luxury: {
+              gold: '#FFD700',
+              cyan: '#00F2FE',
+              pink: '#FF007F',
+              purple: '#7928CA',
+            }
+          },
+          animation: {
+            'shimmer': 'shimmer 2s infinite linear',
+            'quantum-pulse': 'quantumPulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            'float-glow': 'floatGlow 6s ease-in-out infinite alternate',
+            'spin-slow': 'spin 12s linear infinite',
+          },
+          keyframes: {
+            shimmer: {
+              '0%': { backgroundPosition: '-200% 0' },
+              '100%': { backgroundPosition: '200% 0' },
+            },
+            quantumPulse: {
+              '0%, 100%': { transform: 'scale(1)', opacity: '0.9', filter: 'brightness(1)' },
+              '50%': { transform: 'scale(1.08)', opacity: '1', filter: 'brightness(1.35)' },
+            },
+            floatGlow: {
+              '0%': { transform: 'translateY(0px) rotate(0deg)' },
+              '100%': { transform: 'translateY(-15px) rotate(5deg)' },
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      background-color: #030008;
+      color: #FFFFFF;
+      font-family: 'Inter', -apple-system, sans-serif;
+      overflow: hidden;
+    }
+
+    /* 60FPS Fluid Mesh Canvas */
+    #mesh-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      filter: blur(35px) contrast(120%);
+      transform: scale(1.1);
+      will-change: transform;
+    }
+
+    /* Particle Overlay Canvas */
+    #particle-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* Ultra-Luxury Frosted Glass panel */
+    .lux-glass-card {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(45px) saturate(220%);
+      -webkit-backdrop-filter: blur(45px) saturate(220%);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), 
+                  inset 0 1.5px 1px rgba(255, 255, 255, 0.45),
+                  inset 0 -1.5px 1px rgba(0, 0, 0, 0.25);
+    }
+
+    .lux-glass-dark {
+      background: rgba(10, 6, 24, 0.55);
+      backdrop-filter: blur(50px) saturate(200%);
+      -webkit-backdrop-filter: blur(50px) saturate(200%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 35px 90px rgba(0, 0, 0, 0.7), 
+                  inset 0 1px 1.5px rgba(255, 255, 255, 0.35);
+    }
+
+    /* Animated Breathing Glass Buttons */
+    .lux-btn-animated {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.05) 100%);
+      backdrop-filter: blur(30px) saturate(190%);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3), 
+                  0 0 15px rgba(255, 255, 255, 0.15),
+                  inset 0 1px 0 rgba(255, 255, 255, 0.5);
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .lux-btn-animated:hover {
+      transform: scale(1.06);
+      box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4), 
+                  0 0 25px rgba(0, 242, 254, 0.3);
+      border-color: rgba(255, 255, 255, 0.55);
+    }
+
+    .lux-btn-animated:active {
+      transform: scale(0.92);
+    }
+
+    /* Quantum Orb Interactive Pickup Node */
+    #quantum-orb {
+      touch-action: none;
+      will-change: transform;
+      cursor: grab;
+      box-shadow: 0 0 35px rgba(0, 242, 254, 0.8), 
+                  0 0 70px rgba(255, 0, 127, 0.6),
+                  inset 0 2px 2px rgba(255, 255, 255, 0.8);
+      animation: orbPulse 2s ease-in-out infinite alternate;
+    }
+
+    #quantum-orb:active {
+      cursor: grabbing;
+    }
+
+    @keyframes orbPulse {
+      0% { box-shadow: 0 0 25px rgba(0, 242, 254, 0.7), 0 0 50px rgba(255, 0, 127, 0.4); }
+      100% { box-shadow: 0 0 45px rgba(0, 242, 254, 0.95), 0 0 90px rgba(255, 0, 127, 0.8), 0 0 120px rgba(121, 40, 202, 0.6); }
+    }
+
+    /* Dynamic Call Pickup Ripple Wave Overlay */
+    #pickup-wave {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 60;
+      background: radial-gradient(circle at center, rgba(0, 242, 254, 0.95) 0%, rgba(255, 0, 127, 0.8) 40%, rgba(121, 40, 202, 0.9) 70%, transparent 100%);
+      opacity: 0;
+      transform: scale(0);
+      transition: transform 0.75s cubic-bezier(0.19, 1, 0.22, 1), opacity 0.75s ease-out;
+    }
+
+    /* Dynamic Decline Glass Splinter Shatter Overlay */
+    #decline-flash {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 60;
+      background: radial-gradient(circle at center, rgba(255, 0, 80, 0.95) 0%, rgba(120, 0, 40, 0.85) 60%, rgba(10, 0, 20, 0.98) 100%);
+      opacity: 0;
+      transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Floating Emoji Explosions */
+    .floating-emoji-item {
+      position: absolute;
+      font-size: 3rem;
+      animation: floatUpBurst 2.5s cubic-bezier(0.215, 0.61, 0.355, 1) forwards;
+      filter: drop-shadow(0 10px 20px rgba(0,0,0,0.6));
+    }
+
+    @keyframes floatUpBurst {
+      0% { transform: translateY(0) scale(0.3) rotate(0deg); opacity: 0; }
+      20% { opacity: 1; transform: translateY(-50px) scale(1.3) rotate(-8deg); }
+      80% { opacity: 0.9; }
+      100% { transform: translateY(-450px) scale(1.6) rotate(18deg); opacity: 0; }
+    }
+
+    /* Audio Spectrum Visualizer Bar Ring */
+    .visualizer-bar {
+      transition: height 0.12s ease;
+      background: linear-gradient(to top, #00F2FE, #FF007F);
+    }
+  </style>
+</head>
+<body class="w-full h-screen flex items-center justify-center p-0 md:p-6 bg-black select-none">
+
+  <!-- MAIN DEVICE FRAME CONTAINER -->
+  <div id="app-viewport" class="relative w-full max-w-md h-full md:h-[880px] md:max-h-[96vh] md:rounded-[56px] overflow-hidden border-0 md:border-[10px] border-slate-800/90 shadow-[0_35px_120px_rgba(0,0,0,0.95)] flex flex-col justify-between transition-transform duration-700 bg-black">
+
+    <!-- 1. DYNAMIC 60FPS FLUID MESH CANVAS -->
+    <canvas id="mesh-canvas"></canvas>
+
+    <!-- 2. INTERACTIVE AURORA PARTICLE CANVAS -->
+    <canvas id="particle-canvas"></canvas>
+
+    <!-- 3. PICKUP / DECLINE TRANSITION ANIMATION OVERLAYS -->
+    <div id="pickup-wave"></div>
+    <div id="decline-flash"></div>
+
+    <!-- DYNAMIC ISLAND TOP NOTCH -->
+    <div class="absolute top-3 left-1/2 -translate-x-1/2 w-32 h-8 bg-black/90 backdrop-blur-xl rounded-full z-50 flex items-center justify-between px-3 border border-white/10 shadow-2xl pointer-events-none">
+      <div class="w-3 h-3 rounded-full bg-slate-900 border border-slate-700 flex items-center justify-center">
+        <div class="w-1 h-1 rounded-full bg-cyan-400 animate-ping"></div>
+      </div>
+      <div id="island-status" class="w-2 h-2 rounded-full bg-emerald-400 opacity-0 transition-opacity duration-300 shadow-[0_0_10px_#00F2FE]"></div>
+    </div>
+
+
+    <!-- ========================================================= -->
+    <!-- SECTION 1: ULTRA-LUXURY INCOMING CALL SCREEN              -->
+    <!-- ========================================================= -->
+    <div id="incoming-screen" class="relative z-30 w-full h-full flex flex-col justify-between p-6 sm:p-8 pt-14 sm:pt-18 transition-all duration-700 ease-out">
+      
+      <!-- CALLER HEADLINE INFO -->
+      <div class="flex flex-col items-center text-center mt-4 sm:mt-6 z-10">
+        <!-- Luxury Holographic Tag -->
+        <div class="flex items-center gap-2 px-4 py-1.5 rounded-full lux-glass-card text-xs text-cyan-200 font-semibold mb-6 shadow-2xl border border-white/30 tracking-wide">
+          <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+          <span>QUANTUM 4K VIDEO CALL</span>
+        </div>
+
+        <!-- Caller Name -->
+        <h1 class="text-4xl sm:text-5xl font-black tracking-tight text-white mb-2 drop-shadow-[0_10px_20px_rgba(0,0,0,0.8)]">
+          Evelyn Vance
+        </h1>
+        <p class="text-xs sm:text-sm font-bold text-pink-300 tracking-widest uppercase mb-8 drop-shadow">
+          Apex Creative Studio
+        </p>
+
+        <!-- DYNAMIC AUDIO VISUALIZER RINGS & PROFILE AVATAR -->
+        <div class="relative my-2 flex items-center justify-center">
+          
+          <!-- Outer Pulsing Visualizer Rings -->
+          <div class="absolute w-52 h-52 sm:w-60 sm:h-60 rounded-full border border-cyan-400/30 animate-quantum-pulse pointer-events-none"></div>
+          <div class="absolute w-44 h-44 sm:w-50 sm:h-50 rounded-full border border-pink-500/40 animate-quantum-pulse pointer-events-none" style="animation-delay: 0.5s"></div>
+          <div class="absolute w-36 h-36 sm:w-40 sm:h-40 rounded-full border border-purple-400/40 animate-quantum-pulse pointer-events-none" style="animation-delay: 1s"></div>
+
+          <!-- Main Glowing Profile Orb -->
+          <div class="relative w-32 h-32 sm:w-36 sm:h-36 rounded-full p-1 bg-gradient-to-tr from-cyan-400 via-pink-500 to-purple-600 shadow-[0_0_50px_rgba(0,242,254,0.5)]">
+            <div class="w-full h-full rounded-full bg-slate-950/80 backdrop-blur-xl flex items-center justify-center overflow-hidden border border-white/40">
+              <span class="text-4xl sm:text-5xl font-black bg-gradient-to-tr from-white via-cyan-100 to-pink-300 bg-clip-text text-transparent drop-shadow-lg">
+                EV
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+
+      <!-- ========================================================= -->
+      <!-- NEW CONCEPT: QUANTUM ARC SWIPER GESTURE PICKUP SYSTEM    -->
+      <!-- ========================================================= -->
+      <div class="w-full flex flex-col items-center gap-6 mb-4 z-20">
+        
+        <!-- Arc Target Guides -->
+        <div class="relative w-full max-w-xs h-56 flex flex-col items-center justify-center">
+          
+          <!-- SVG Quantum Arc Path Track -->
+          <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 300 220">
+            <defs>
+              <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#FF007F" stop-opacity="0.2"/>
+                <stop offset="50%" stop-color="#00F2FE" stop-opacity="0.9"/>
+                <stop offset="100%" stop-color="#34C759" stop-opacity="0.9"/>
+              </linearGradient>
+            </defs>
+            <!-- Outer Glowing Track -->
+            <path d="M 40 180 A 120 120 0 0 1 260 180" fill="none" stroke="url(#arcGrad)" stroke-width="4" stroke-dasharray="6,6" class="animate-pulse"/>
+            <path d="M 40 180 A 120 120 0 0 1 260 180" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="12" stroke-linecap="round"/>
+          </svg>
+
+          <!-- DECLINE NODE (LEFT ARC END) -->
+          <div id="target-decline" class="absolute left-2 bottom-4 w-14 h-14 rounded-full bg-red-600/80 backdrop-blur-md flex flex-col items-center justify-center text-white border border-red-300/50 shadow-[0_0_25px_rgba(220,38,38,0.7)] transition-transform duration-300">
+            <i data-lucide="phone-off" class="w-6 h-6"></i>
+            <span class="text-[9px] font-extrabold uppercase tracking-tighter mt-0.5">Decline</span>
+          </div>
+
+          <!-- ANSWER NODE (RIGHT ARC END) -->
+          <div id="target-answer" class="absolute right-2 bottom-4 w-14 h-14 rounded-full bg-emerald-500/80 backdrop-blur-md flex flex-col items-center justify-center text-white border border-emerald-300/50 shadow-[0_0_25px_rgba(52,199,89,0.7)] transition-transform duration-300">
+            <i data-lucide="phone" class="w-6 h-6"></i>
+            <span class="text-[9px] font-extrabold uppercase tracking-tighter mt-0.5">Answer</span>
+          </div>
+
+          <!-- DRAGGABLE QUANTUM ORB (CENTER SWIPER NODE) -->
+          <div id="quantum-orb" class="absolute bottom-20 left-1/2 -translate-x-1/2 w-16 h-16 rounded-full bg-gradient-to-tr from-cyan-400 via-pink-500 to-purple-500 flex items-center justify-center text-white border-2 border-white/80 z-30 transition-shadow">
+            <div class="w-12 h-12 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center">
+              <i data-lucide="sparkles" class="w-7 h-7 text-cyan-200 animate-spin-slow"></i>
+            </div>
+          </div>
+
+          <!-- Instructional Shimmer Text -->
+          <div class="absolute bottom-2 text-center pointer-events-none">
+            <p class="text-xs font-bold tracking-widest uppercase text-cyan-200/90 animate-shimmer shimmer-text">
+              Sweep Arc to Answer
+            </p>
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+
+    <!-- ========================================================= -->
+    <!-- SECTION 2: ACTIVE VIDEO CALL INTERFACE SCREEN             -->
+    <!-- ========================================================= -->
+    <div id="active-screen" class="absolute inset-0 z-20 flex flex-col justify-between opacity-0 pointer-events-none transition-all duration-700 ease-in-out">
+      
+      <!-- REMOTE VIDEO STREAM SIMULATION BACKGROUND -->
+      <div class="absolute inset-0 w-full h-full overflow-hidden">
+        <div class="absolute inset-0 bg-gradient-to-t from-black via-transparent to-black/50 z-10"></div>
+        <div class="w-full h-full flex flex-col items-center justify-center relative">
+          
+          <!-- Animated Dynamic Remote Avatar -->
+          <div class="w-64 h-64 rounded-full bg-cyan-500/20 blur-3xl absolute animate-pulse"></div>
+          <div class="w-36 h-36 sm:w-44 sm:h-44 rounded-full bg-gradient-to-tr from-cyan-400 via-purple-600 to-pink-500 flex items-center justify-center text-6xl font-black text-white shadow-[0_0_60px_rgba(0,242,254,0.4)] border-2 border-white/40 z-0">
+            EV
+          </div>
+
+          <!-- Dynamic Audio Spectrum Visualizer Bar Ring Below Avatar -->
+          <div id="visualizer-container" class="flex items-center gap-1.5 mt-6 z-10 h-8">
+            <div class="visualizer-bar w-1.5 rounded-full h-3"></div>
+            <div class="visualizer-bar w-1.5 rounded-full h-6"></div>
+            <div class="visualizer-bar w-1.5 rounded-full h-4"></div>
+            <div class="visualizer-bar w-1.5 rounded-full h-8"></div>
+            <div class="visualizer-bar w-1.5 rounded-full h-5"></div>
+            <div class="visualizer-bar w-1.5 rounded-full h-2"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ACTIVE CALL TOP HEADER BAR -->
+      <header class="relative z-20 pt-14 px-6 flex items-center justify-between">
+        <div class="lux-glass-card px-4 py-2 rounded-full flex items-center gap-3 text-xs font-semibold text-white border border-white/30 shadow-2xl">
+          <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_10px_#00F2FE]"></span>
+          <span>Evelyn Vance</span>
+          <span class="text-white/30">|</span>
+          <span id="call-timer" class="font-mono text-cyan-300">00:00</span>
+        </div>
+
+        <div class="lux-glass-card px-3.5 py-1.5 rounded-full flex items-center gap-2 text-xs font-bold text-cyan-300 border border-white/30">
+          <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
+          <span>4K Ultra</span>
+        </div>
+      </header>
+
+      <!-- FLOATING PIP SELF VIEW (DRAGGABLE) -->
+      <div id="pip-view" class="absolute top-28 right-5 z-30 w-30 sm:w-36 h-44 sm:h-52 rounded-3xl lux-glass-card border border-white/40 overflow-hidden shadow-2xl cursor-grab active:cursor-grabbing transition-transform">
+        <div class="relative w-full h-full bg-slate-950/70 backdrop-blur-md flex flex-col items-center justify-center">
+          
+          <div id="pip-off" class="flex flex-col items-center gap-2 text-slate-300">
+            <i data-lucide="video-off" class="w-6 h-6 text-slate-400"></i>
+            <span class="text-[10px] font-bold tracking-wider uppercase">Self Camera Off</span>
+          </div>
+
+          <div id="pip-on" class="hidden absolute inset-0 bg-gradient-to-b from-cyan-900/80 via-purple-900/80 to-black flex items-center justify-center">
+            <div class="w-12 h-12 rounded-full bg-cyan-400/20 border border-cyan-300/50 flex items-center justify-center">
+              <i data-lucide="user" class="w-6 h-6 text-cyan-200"></i>
+            </div>
+            <div class="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-black/60 text-[9px] font-bold text-white">
+              You
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- BOTTOM CONTROL DOCK & REACTION TRAY -->
+      <footer class="relative z-20 pb-8 px-4 flex flex-col items-center gap-3">
+        
+        <!-- EXPANDABLE EMOJI REACTION POPUP TRAY -->
+        <div id="reaction-bar" class="hidden transition-all duration-300 transform translate-y-4 opacity-0 lux-glass-card px-4 py-2 rounded-full flex items-center gap-3 border border-white/40 shadow-2xl">
+          <button onclick="triggerEmoji('🔥')" class="hover:scale-140 transition-transform text-2xl p-1">🔥</button>
+          <button onclick="triggerEmoji('❤️')" class="hover:scale-140 transition-transform text-2xl p-1">❤️</button>
+          <button onclick="triggerEmoji('👏')" class="hover:scale-140 transition-transform text-2xl p-1">👏</button>
+          <button onclick="triggerEmoji('🎉')" class="hover:scale-140 transition-transform text-2xl p-1">🎉</button>
+          <button onclick="triggerEmoji('🚀')" class="hover:scale-140 transition-transform text-2xl p-1">🚀</button>
+        </div>
+
+        <!-- MAIN FLOATING CONTROL DOCK WITH ANIMATED BUTTONS -->
+        <div class="lux-glass-dark px-4 py-3.5 rounded-full flex items-center justify-between gap-2 sm:gap-3 w-full max-w-sm shadow-[0_20px_50px_rgba(0,0,0,0.8)] border border-white/30">
+          
+          <!-- MUTE MIC BUTTON -->
+          <button id="btn-mic" onclick="toggleMic()" class="w-12 h-12 rounded-full lux-btn-animated flex items-center justify-center text-white">
+            <i id="icon-mic" data-lucide="mic" class="w-5 h-5"></i>
+          </button>
+
+          <!-- TOGGLE CAMERA BUTTON -->
+          <button id="btn-cam" onclick="toggleCam()" class="w-12 h-12 rounded-full lux-btn-animated flex items-center justify-center text-white">
+            <i id="icon-cam" data-lucide="video-off" class="w-5 h-5"></i>
+          </button>
+
+          <!-- FLIP CAMERA BUTTON -->
+          <button id="btn-flip" onclick="flipCam()" class="w-12 h-12 rounded-full lux-btn-animated flex items-center justify-center text-white">
+            <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+          </button>
+
+          <!-- REACTION PICKER TRIGGER BUTTON -->
+          <button onclick="toggleReactions()" class="w-12 h-12 rounded-full lux-btn-animated flex items-center justify-center text-amber-300">
+            <i data-lucide="smile" class="w-5 h-5"></i>
+          </button>
+
+          <!-- END CALL BUTTON -->
+          <button onclick="endCall()" class="w-12 h-12 rounded-full bg-gradient-to-tr from-red-600 to-pink-600 hover:from-red-500 hover:to-pink-500 text-white flex items-center justify-center shadow-[0_0_25px_rgba(239,68,68,0.7)] border border-white/40 transition-transform active:scale-90">
+            <i data-lucide="phone-off" class="w-5 h-5"></i>
+          </button>
+
+        </div>
+
+      </footer>
+
+    </div>
+
+
+    <!-- ========================================================= -->
+    <!-- SECTION 3: CALL ENDED SCREEN                              -->
+    <!-- ========================================================= -->
+    <div id="ended-screen" class="absolute inset-0 z-50 hidden flex flex-col items-center justify-center p-6 text-center bg-black/85 backdrop-blur-3xl transition-opacity duration-500">
+      <div class="w-22 h-22 rounded-full bg-red-500/20 border border-red-400/40 flex items-center justify-center text-red-400 mb-5 shadow-[0_0_40px_rgba(239,68,68,0.4)]">
+        <i data-lucide="phone-off" class="w-10 h-10"></i>
+      </div>
+      <h2 class="text-3xl font-black text-white mb-1.5">Call Disconnected</h2>
+      <p id="ended-summary" class="text-xs font-semibold text-slate-300 tracking-wider uppercase mb-8">Duration: 00:00</p>
+
+      <button onclick="resetCallState()" class="px-8 py-4 rounded-full bg-gradient-to-r from-cyan-400 via-pink-500 to-purple-600 text-white font-extrabold text-xs uppercase tracking-widest shadow-[0_0_35px_rgba(0,242,254,0.5)] border border-white/40 transition-transform active:scale-95 flex items-center gap-2">
+        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+        <span>Simulate New Call</span>
+      </button>
+    </div>
+
+  </div>
+
+
+  <!-- JAVASCRIPT ENGINE & DRAG PHYSICS -->
+  <script>
+    // Initialize Lucide Icons
+    lucide.createIcons();
+
+    // =========================================================
+    // 1. DYNAMIC 60FPS FLUID MESH GRADIENT CANVAS ENGINE
+    // =========================================================
+    const meshCanvas = document.getElementById('mesh-canvas');
+    const meshCtx = meshCanvas.getContext('2d');
+
+    function resizeMesh() {
+      meshCanvas.width = meshCanvas.parentElement.clientWidth;
+      meshCanvas.height = meshCanvas.parentElement.clientHeight;
+    }
+    resizeMesh();
+    window.addEventListener('resize', resizeMesh);
+
+    // Dynamic fluid color gradient blobs
+    const meshNodes = [
+      { x: 0.2, y: 0.2, vx: 0.0018, vy: 0.0012, color: 'rgba(0, 242, 254, 0.95)' },  /* Neon Cyan */
+      { x: 0.8, y: 0.3, vx: -0.0014, vy: 0.0016, color: 'rgba(255, 0, 127, 0.95)' }, /* Electric Pink */
+      { x: 0.3, y: 0.8, vx: 0.0016, vy: -0.0014, color: 'rgba(121, 40, 202, 0.95)' },/* Violet */
+      { x: 0.7, y: 0.7, vx: -0.0012, vy: -0.0018, color: 'rgba(255, 215, 0, 0.75)' }  /* Luxury Gold */
+    ];
+
+    function drawMesh() {
+      meshCtx.clearRect(0, 0, meshCanvas.width, meshCanvas.height);
+      meshCtx.fillStyle = '#030008';
+      meshCtx.fillRect(0, 0, meshCanvas.width, meshCanvas.height);
+
+      meshNodes.forEach(node => {
+        node.x += node.vx;
+        node.y += node.vy;
+
+        if (node.x <= 0.05 || node.x >= 0.95) node.vx *= -1;
+        if (node.y <= 0.05 || node.y >= 0.95) node.vy *= -1;
+
+        const px = node.x * meshCanvas.width;
+        const py = node.y * meshCanvas.height;
+        const radius = Math.max(meshCanvas.width, meshCanvas.height) * 0.8;
+
+        const grad = meshCtx.createRadialGradient(px, py, 0, px, py, radius);
+        grad.addColorStop(0, node.color);
+        grad.addColorStop(1, 'rgba(3, 0, 8, 0)');
+
+        meshCtx.fillStyle = grad;
+        meshCtx.beginPath();
+        meshCtx.arc(px, py, radius, 0, Math.PI * 2);
+        meshCtx.fill();
+      });
+
+      requestAnimationFrame(drawMesh);
+    }
+    drawMesh();
+
+
+    // =========================================================
+    // 2. INTERACTIVE AURORA PARTICLE ENGINE
+    // =========================================================
+    const pCanvas = document.getElementById('particle-canvas');
+    const pCtx = pCanvas.getContext('2d');
+
+    function resizeParticles() {
+      pCanvas.width = pCanvas.parentElement.clientWidth;
+      pCanvas.height = pCanvas.parentElement.clientHeight;
+    }
+    resizeParticles();
+    window.addEventListener('resize', resizeParticles);
+
+    let particles = [];
+    for (let i = 0; i < 35; i++) {
+      particles.push({
+        x: Math.random() * pCanvas.width,
+        y: Math.random() * pCanvas.height,
+        r: Math.random() * 2.5 + 1,
+        vx: (Math.random() - 0.5) * 0.6,
+        vy: (Math.random() - 0.5) * 0.6,
+        alpha: Math.random() * 0.7 + 0.3
+      });
+    }
+
+    function addParticleTrail(x, y) {
+      for (let i = 0; i < 3; i++) {
+        particles.push({
+          x: x + (Math.random() - 0.5) * 20,
+          y: y + (Math.random() - 0.5) * 20,
+          r: Math.random() * 3.5 + 1.5,
+          vx: (Math.random() - 0.5) * 2,
+          vy: (Math.random() - 0.5) * 2,
+          alpha: 1
+        });
+      }
+    }
+
+    function drawParticles() {
+      pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+
+      particles.forEach((p, idx) => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.alpha -= 0.003;
+
+        if (p.alpha <= 0) {
+          particles.splice(idx, 1);
+          return;
+        }
+
+        pCtx.fillStyle = `rgba(0, 242, 254, ${p.alpha})`;
+        pCtx.beginPath();
+        pCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        pCtx.fill();
+      });
+
+      if (particles.length < 35) {
+        particles.push({
+          x: Math.random() * pCanvas.width,
+          y: Math.random() * pCanvas.height,
+          r: Math.random() * 2.5 + 1,
+          vx: (Math.random() - 0.5) * 0.6,
+          vy: (Math.random() - 0.5) * 0.6,
+          alpha: Math.random() * 0.7 + 0.3
+        });
+      }
+
+      requestAnimationFrame(drawParticles);
+    }
+    drawParticles();
+
+
+    // =========================================================
+    // 3. QUANTUM ARC SWIPER DRAG PHYSICS & MAGNETICS
+    // =========================================================
+    const orb = document.getElementById('quantum-orb');
+    const targetAnswer = document.getElementById('target-answer');
+    const targetDecline = document.getElementById('target-decline');
+
+    let isDraggingOrb = false;
+    let initialX = 0, initialY = 0;
+
+    function getOrbCenter() {
+      const rect = orb.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+
+    function onOrbDragStart(e) {
+      isDraggingOrb = true;
+      const clientX = e.type.includes('touch') ? e.touches[0].clientX : e.clientX;
+      const clientY = e.type.includes('touch') ? e.touches[0].clientY : e.clientY;
+      initialX = clientX;
+      initialY = clientY;
+      orb.style.transition = 'none';
+    }
+
+    function onOrbDragMove(e) {
+      if (!isDraggingOrb) return;
+
+      const clientX = e.type.includes('touch') ? e.touches[0].clientX : e.clientX;
+      const clientY = e.type.includes('touch') ? e.touches[0].clientY : e.clientY;
+
+      const deltaX = clientX - initialX;
+      const deltaY = clientY - initialY;
+
+      orb.style.transform = `translate(calc(-50% + ${deltaX}px), ${deltaY}px)`;
+
+      // Emit touch particle trails
+      addParticleTrail(clientX, clientY);
+
+      // Check Magnetic Snap Distances
+      const orbCenter = getOrbCenter();
+      const ansRect = targetAnswer.getBoundingClientRect();
+      const decRect = targetDecline.getBoundingClientRect();
+
+      const distToAns = Math.hypot(orbCenter.x - (ansRect.left + ansRect.width/2), orbCenter.y - (ansRect.top + ansRect.height/2));
+      const distToDec = Math.hypot(orbCenter.x - (decRect.left + decRect.width/2), orbCenter.y - (decRect.top + decRect.height/2));
+
+      if (distToAns < 50) {
+        targetAnswer.style.transform = 'scale(1.35)';
+      } else {
+        targetAnswer.style.transform = 'scale(1)';
+      }
+
+      if (distToDec < 50) {
+        targetDecline.style.transform = 'scale(1.35)';
+      } else {
+        targetDecline.style.transform = 'scale(1)';
+      }
+
+      // Pickup trigger
+      if (distToAns < 30) {
+        isDraggingOrb = false;
+        triggerPickupAnimation();
+      }
+
+      // Decline trigger
+      if (distToDec < 30) {
+        isDraggingOrb = false;
+        triggerDeclineAnimation();
+      }
+    }
+
+    function onOrbDragEnd() {
+      if (!isDraggingOrb) return;
+      isDraggingOrb = false;
+
+      // Snap back to arc center
+      orb.style.transition = 'transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+      orb.style.transform = 'translate(-50%, 0px)';
+      targetAnswer.style.transform = 'scale(1)';
+      targetDecline.style.transform = 'scale(1)';
+    }
+
+    orb.addEventListener('mousedown', onOrbDragStart);
+    document.addEventListener('mousemove', onOrbDragMove);
+    document.addEventListener('mouseup', onOrbDragEnd);
+
+    orb.addEventListener('touchstart', onOrbDragStart, { passive: true });
+    document.addEventListener('touchmove', onOrbDragMove, { passive: true });
+    document.addEventListener('touchend', onOrbDragEnd);
+
+
+    // =========================================================
+    // 4. CALL TRANSITION ANIMATIONS & LOGIC
+    // =========================================================
+    let callTimer = null;
+    let secondsElapsed = 0;
+
+    function triggerPickupAnimation() {
+	try { if (window.BharatNative && BharatNative.onCallAction) { BharatNative.onCallAction('answer'); return; } } catch(e) {}
+      const wave = document.getElementById('pickup-wave');
+      wave.style.transform = 'scale(4)';
+      wave.style.opacity = '1';
+
+      setTimeout(() => {
+        document.getElementById('incoming-screen').style.display = 'none';
+        const active = document.getElementById('active-screen');
+        active.classList.remove('opacity-0', 'pointer-events-none');
+        active.classList.add('opacity-100');
+        document.getElementById('island-status').classList.remove('opacity-0');
+
+        wave.style.opacity = '0';
+        setTimeout(() => { wave.style.transform = 'scale(0)'; }, 750);
+
+        startTimer();
+        animateVisualizerBars();
+      }, 500);
+    }
+
+    function triggerDeclineAnimation() {
+try { if (window.BharatNative && BharatNative.onCallAction) { BharatNative.onCallAction('decline'); return; } } catch(e) {}
+      const flash = document.getElementById('decline-flash');
+      flash.style.opacity = '1';
+
+      setTimeout(() => {
+        showEndedScreen("Call Declined");
+        flash.style.opacity = '0';
+      }, 600);
+    }
+
+    function endCall() {
+      showEndedScreen(`Call Ended • Duration ${formatTime(secondsElapsed)}`);
+    }
+
+    function showEndedScreen(summaryText) {
+      clearInterval(callTimer);
+      document.getElementById('ended-summary').innerText = summaryText;
+      document.getElementById('ended-screen').classList.remove('hidden');
+      document.getElementById('island-status').classList.add('opacity-0');
+    }
+
+    function resetCallState() {
+      secondsElapsed = 0;
+      document.getElementById('ended-screen').classList.add('hidden');
+      document.getElementById('active-screen').classList.add('opacity-0', 'pointer-events-none');
+      
+      const incoming = document.getElementById('incoming-screen');
+      incoming.style.display = 'flex';
+      orb.style.transform = 'translate(-50%, 0px)';
+    }
+
+    function startTimer() {
+      secondsElapsed = 0;
+      callTimer = setInterval(() => {
+        secondsElapsed++;
+        document.getElementById('call-timer').innerText = formatTime(secondsElapsed);
+      }, 1000);
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60).toString().padStart(2, '0');
+      const s = (sec % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    // Dynamic Visualizer simulation
+    function animateVisualizerBars() {
+      const bars = document.querySelectorAll('.visualizer-bar');
+      setInterval(() => {
+        bars.forEach(bar => {
+          const h = Math.floor(Math.random() * 26) + 6;
+          bar.style.height = `${h}px`;
+        });
+      }, 140);
+    }
+
+    // Toggle Mic, Camera, Speaker, Reactions
+    let isMuted = false, isCamOn = false;
+
+    function toggleMic() {
+      isMuted = !isMuted;
+      const btn = document.getElementById('btn-mic');
+      const icon = document.getElementById('icon-mic');
+      btn.classList.toggle('bg-red-500/40');
+      icon.setAttribute('data-lucide', isMuted ? 'mic-off' : 'mic');
+      lucide.createIcons();
+    }
+
+    function toggleCam() {
+      isCamOn = !isCamOn;
+      const btn = document.getElementById('btn-cam');
+      const icon = document.getElementById('icon-cam');
+      document.getElementById('pip-off').classList.toggle('hidden', isCamOn);
+      document.getElementById('pip-on').classList.toggle('hidden', !isCamOn);
+      btn.classList.toggle('bg-emerald-500/40');
+      icon.setAttribute('data-lucide', isCamOn ? 'video' : 'video-off');
+      lucide.createIcons();
+    }
+
+    function flipCam() {
+      const btn = document.getElementById('btn-flip');
+      btn.classList.add('rotate-180');
+      setTimeout(() => btn.classList.remove('rotate-180'), 400);
+    }
+
+    function toggleReactions() {
+      const bar = document.getElementById('reaction-bar');
+      if (bar.classList.contains('hidden')) {
+        bar.classList.remove('hidden');
+        setTimeout(() => bar.classList.remove('translate-y-4', 'opacity-0'), 10);
+      } else {
+        bar.classList.add('translate-y-4', 'opacity-0');
+        setTimeout(() => bar.classList.add('hidden'), 300);
+      }
+    }
+
+    function triggerEmoji(symbol) {
+      const item = document.createElement('div');
+      item.className = 'floating-emoji-item';
+      item.innerText = symbol;
+      item.style.left = `${20 + Math.random() * 60}%`;
+      item.style.bottom = '130px';
+
+      document.getElementById('app-viewport').appendChild(item);
+      setTimeout(() => item.remove(), 2500);
+    }
+
+    // PIP Dragging
+    const pip = document.getElementById('pip-view');
+    let pipDragging = false, pipX = 0, pipY = 0;
+
+    pip.addEventListener('mousedown', (e) => {
+      pipDragging = true;
+      pipX = e.clientX - pip.offsetLeft;
+      pipY = e.clientY - pip.offsetTop;
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!pipDragging) return;
+      pip.style.left = `${e.clientX - pipX}px`;
+      pip.style.top = `${e.clientY - pipY}px`;
+      pip.style.right = 'auto';
+    });
+
+    document.addEventListener('mouseup', () => pipDragging = false);
+  </script>
+</body>
+</html>
