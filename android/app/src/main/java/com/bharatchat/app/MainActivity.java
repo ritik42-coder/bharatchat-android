@@ -673,7 +673,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    protected void onDestroy() {
+    public void onDestroy() {          // must be public: BridgeActivity.onDestroy() is public
         try { if (nearbyBridge != null) nearbyBridge.stopAll(); } catch (Exception ignored) {}
         super.onDestroy();
     }
