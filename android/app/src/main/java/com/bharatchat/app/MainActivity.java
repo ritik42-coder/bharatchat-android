@@ -63,6 +63,8 @@ public class MainActivity extends BridgeActivity {
     private static String pendingIntentJson = null;
     private static String pendingShareJson = null;
 
+    private NearbyBridge nearbyBridge;
+
     private ActivityResultLauncher<String> notifPermLauncher;
     private ActivityResultLauncher<String[]> storagePermLauncher;
 
@@ -88,6 +90,9 @@ public class MainActivity extends BridgeActivity {
         NotificationHelper.createChannels(this);
         WebView wv = getBridge().getWebView();
         wv.addJavascriptInterface(new NativeBridge(), "BharatNative");
+        // offline nearby chat + file sharing (Bluetooth / Wi-Fi Direct, no internet)
+        nearbyBridge = new NearbyBridge(this);
+        wv.addJavascriptInterface(nearbyBridge, "BharatNearby");
         handleIntent(getIntent());
         handleShareIntent(getIntent());
 
@@ -658,5 +663,18 @@ public class MainActivity extends BridgeActivity {
                     .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
             startActivity(in);
         } catch (Exception ignored) {}
+    }
+
+    // ── Offline nearby chat: forward permission results + clean up ──
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (nearbyBridge != null) nearbyBridge.onPermissionsResult(requestCode, grantResults);
+    }
+
+    @Override
+    protected void onDestroy() {
+        try { if (nearbyBridge != null) nearbyBridge.stopAll(); } catch (Exception ignored) {}
+        super.onDestroy();
     }
 }
