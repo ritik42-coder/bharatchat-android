@@ -65,6 +65,7 @@ public class MainActivity extends BridgeActivity {
 
     private NearbyBridge nearbyBridge;
     private HotspotBridge hotspotBridge;
+    private MediaBridge mediaBridge;
 
     private ActivityResultLauncher<String> notifPermLauncher;
     private ActivityResultLauncher<String[]> storagePermLauncher;
@@ -100,6 +101,10 @@ public class MainActivity extends BridgeActivity {
         // 📞 offline calling: the little Wi-Fi network the two phones share
         hotspotBridge = new HotspotBridge(this);
         wv.addJavascriptInterface(hotspotBridge, "BharatHotspot");
+
+        // 🖼️ gallery picker grid, in-app camera output + the BharatChat folder
+        mediaBridge = new MediaBridge(this);
+        wv.addJavascriptInterface(mediaBridge, "BharatMedia");
         handleIntent(getIntent());
         handleShareIntent(getIntent());
 
@@ -319,6 +324,14 @@ public class MainActivity extends BridgeActivity {
     }
 
     private Uri saveBytesToDownloads(byte[] data, String fileName, String mime) {
+        // Keep received files in the app's own folder tree (like WhatsApp):
+        //   Android/media/<package>/BharatChat/BharatChat Images | Video | Voice Notes | Documents
+        try {
+            if (mediaBridge != null) {
+                File f = mediaBridge.saveBytes(data, fileName, mime);
+                if (f != null) return Uri.fromFile(f);
+            }
+        } catch (Exception ignored) {}
         if (fileName == null || fileName.isEmpty()) fileName = "file_" + System.currentTimeMillis();
         if (mime == null || mime.isEmpty()) mime = guessMime(fileName);
 
