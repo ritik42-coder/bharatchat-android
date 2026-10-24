@@ -203,12 +203,17 @@ public class NearbyBridge {
 
     private String[] neededPerms() {
         List<String> p = new ArrayList<>();
+        // Nearby Connections needs LOCATION permission for discovery on EVERY
+        // Android version. Without ACCESS_COARSE_LOCATION the SDK fails with
+        // "8034: MISSING_PERMISSION_ACCESS_COARSE_LOCATION".
+        // (From Android 12 you must ask for FINE and COARSE together, or the
+        //  system ignores the request entirely.)
+        p.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        p.add(Manifest.permission.ACCESS_COARSE_LOCATION);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {   // Android 12+
             p.add(Manifest.permission.BLUETOOTH_SCAN);
             p.add(Manifest.permission.BLUETOOTH_CONNECT);
             p.add(Manifest.permission.BLUETOOTH_ADVERTISE);
-        } else {
-            p.add(Manifest.permission.ACCESS_FINE_LOCATION);
         }
         return p.toArray(new String[0]);
     }
