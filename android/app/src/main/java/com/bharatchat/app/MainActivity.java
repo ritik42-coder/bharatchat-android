@@ -527,6 +527,73 @@ public class MainActivity extends BridgeActivity {
         }
 
         /**
+         * Read a file we saved earlier (content:// URI or a plain path) and
+         * hand it to JS as base64, so the app can SHOW it in its own viewer.
+         * Returns "" when the file is missing or larger than maxBytes, so a
+         * huge file can never flood the JS bridge.
+         */
+        @JavascriptInterface
+        public String readFileBase64(String uriOrPath, int maxBytes) {
+            try {
+                if (uriOrPath == null || uriOrPath.isEmpty()) return "";
+                java.io.InputStream in;
+                if (uriOrPath.startsWith("content://")) {
+                    in = getContentResolver().openInputStream(Uri.parse(uriOrPath));
+                } else {
+                    String pth = uriOrPath.startsWith("file://") ? Uri.parse(uriOrPath).getPath() : uriOrPath;
+                    in = new java.io.FileInputStream(new java.io.File(pth));
+                }
+                if (in == null) return "";
+                try {
+                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[64 * 1024];
+                    int n, total = 0;
+                    int cap = maxBytes > 0 ? maxBytes : 12 * 1024 * 1024;
+                    while ((n = in.read(buf)) > 0) {
+                        total += n;
+                        if (total > cap) return "";
+                        bos.write(buf, 0, n);
+                    }
+                    return Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+                } finally {
+                    try { in.close(); } catch (Exception ignored) {}
+                }
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        /** Open a file we already saved, using the phone's own app. */
+        @JavascriptInterface
+        public void openSavedFile(String uriOrPath, String mime) {
+            runOnUiThread(() -> {
+                try {
+                    if (uriOrPath == null || uriOrPath.isEmpty()) return;
+                    Uri uri;
+                    if (uriOrPath.startsWith("content://")) {
+                        uri = Uri.parse(uriOrPath);
+                    } else {
+                        String pth = uriOrPath.startsWith("file://") ? Uri.parse(uriOrPath).getPath() : uriOrPath;
+                        uri = FileProvider.getUriForFile(MainActivity.this,
+                                getPackageName() + ".fileprovider", new File(pth));
+                    }
+                    String m = (mime != null && !mime.isEmpty()) ? mime : guessMime(uriOrPath);
+                    Intent view = new Intent(Intent.ACTION_VIEW);
+                    view.setDataAndType(uri, m);
+                    view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        startActivity(Intent.createChooser(view, "Open with"));
+                    } catch (Exception e) {
+                        view.setDataAndType(uri, "*/*");
+                        startActivity(Intent.createChooser(view, "Open with"));
+                    }
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Cannot open file", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        /**
          * Open a file (PDF, image, video, etc.) with the best system app.
          * base64 → cache file → FileProvider → ACTION_VIEW.
          */
