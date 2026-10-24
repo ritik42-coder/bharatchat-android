@@ -77,6 +77,8 @@ public class NearbyBridge {
     private final Map<String, String> inFileMeta = new ConcurrentHashMap<>();
     /** payloadId -> endpointId for incoming files */
     private final Map<Long, String> inFileOwner = new ConcurrentHashMap<>();
+    /** payloadId -> the temp file Nearby is writing the incoming file into */
+    private final Map<Long, File> inFiles = new ConcurrentHashMap<>();
 
     public NearbyBridge(MainActivity activity) {
         this.act = activity;
@@ -335,6 +337,10 @@ public class NearbyBridge {
                     }
                 } else if (payload.getType() == Payload.Type.FILE) {
                     inFileOwner.put(payload.getId(), endpointId);
+                    try {
+                        File f = payload.asFile().asJavaFile();
+                        if (f != null) inFiles.put(payload.getId(), f);
+                    } catch (Exception ignored) {}
                 }
             } catch (Exception e) { Log.w(TAG, "payload: " + msg(e)); }
         }
@@ -364,8 +370,9 @@ public class NearbyBridge {
                 emitProgress("in_" + owner, sent, total, false);
                 if (status == PayloadTransferUpdate.Status.SUCCESS) {
                     inFileOwner.remove(pid);
+                    File src = inFiles.remove(pid);
                     String metaStr = inFileMeta.remove(owner);
-                    saveIncomingFile(owner, pid, metaStr);
+                    saveIncomingFile(owner, src, metaStr);
                 }
             }
         }
@@ -375,34 +382,33 @@ public class NearbyBridge {
      * Nearby has already downloaded the file into our cache. Copy it into
      * Download/BharatChat so the user can find it, then tell the web page.
      */
-    private void saveIncomingFile(String endpointId, long payloadId, String metaStr) {
+    private void saveIncomingFile(String endpointId, File src, String metaStr) {
         String name = "file";
         String mime = "";
-        try { if (metaStr != null) { JSONObject m = new JSONObject(metaStr); name = m.optString("name", "file"); mime = m.optString("mime", ""); } } catch (Exception ignored) {}
-
-        // find the temp file Nearby wrote
-        File src = null;
         try {
-            // Nearby stores incoming files under cacheDir; find the most recent matching payload file
-            File cache = act.getCacheDir();
-            File[] kids = cache.listFiles();
-            if (kids != null) {
-                long best = -1;
-                for (File f : kids) {
-                    if (!f.isFile()) continue;
-                    if (f.lastModified() > best) { best = f.lastModified(); src = f; }
-                }
+            if (metaStr != null) {
+                JSONObject m = new JSONObject(metaStr);
+                name = m.optString("name", "file");
+                mime = m.optString("mime", "");
             }
         } catch (Exception ignored) {}
 
         String saved = "";
         try {
-            if (src != null) saved = saveStreamToDownloads(src, name, mime);
+            if (src != null && src.exists()) saved = saveStreamToDownloads(src, name, mime);
         } catch (Exception e) { Log.w(TAG, "save: " + msg(e)); }
 
         emitFileDone(endpointId, name, saved, false, 0, "in_" + endpointId);
+
+        // NOTE: the lambda below needs an effectively-final copy, otherwise javac
+        // rejects the whole file ("local variables referenced from a lambda
+        // expression must be final or effectively final").
+        final String toastName = name;
         act.runOnUiThread(() -> {
-            try { android.widget.Toast.makeText(act, "Saved to Downloads/BharatChat/" + name, android.widget.Toast.LENGTH_SHORT).show(); } catch (Exception ignored) {}
+            try {
+                android.widget.Toast.makeText(act, "Saved to Downloads/BharatChat/" + toastName,
+                        android.widget.Toast.LENGTH_SHORT).show();
+            } catch (Exception ignored) {}
         });
     }
 
