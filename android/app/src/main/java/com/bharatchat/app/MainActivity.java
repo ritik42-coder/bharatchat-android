@@ -64,6 +64,7 @@ public class MainActivity extends BridgeActivity {
     private static String pendingShareJson = null;
 
     private NearbyBridge nearbyBridge;
+    private HotspotBridge hotspotBridge;
 
     private ActivityResultLauncher<String> notifPermLauncher;
     private ActivityResultLauncher<String[]> storagePermLauncher;
@@ -95,6 +96,10 @@ public class MainActivity extends BridgeActivity {
         // offline nearby chat + file sharing (Bluetooth / Wi-Fi Direct, no internet)
         nearbyBridge = new NearbyBridge(this);
         wv.addJavascriptInterface(nearbyBridge, "BharatNearby");
+
+        // 📞 offline calling: the little Wi-Fi network the two phones share
+        hotspotBridge = new HotspotBridge(this);
+        wv.addJavascriptInterface(hotspotBridge, "BharatHotspot");
         handleIntent(getIntent());
         handleShareIntent(getIntent());
 
