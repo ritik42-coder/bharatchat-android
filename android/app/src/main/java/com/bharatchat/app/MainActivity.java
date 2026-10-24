@@ -71,6 +71,8 @@ public class MainActivity extends BridgeActivity {
     private BiometricPrompt biometricPrompt;
     private BiometricPrompt.PromptInfo promptInfo;
     private volatile boolean bioInProgress = false;
+    /** set by the web app: is there something for the back button to go back to? */
+    private volatile boolean webCanGoBack = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -97,14 +99,28 @@ public class MainActivity extends BridgeActivity {
         handleShareIntent(getIntent());
 
         setupBiometric();
-        setupBackClosesApp();
+        setupBackNavigation();
     }
 
-    private void setupBackClosesApp() {
+    /**
+     * Back button behaves like a real app:
+     *  - if a popup / screen is open, the web app closes it and we stay
+     *  - only when there is nothing left to go back to do we leave the app
+     *    (and even then we just minimise, so the app stays in Recents)
+     */
+    private void setupBackNavigation() {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                finishAndRemoveTask();
+                if (webCanGoBack) {
+                    // hand it to the web app: window.BC_BACK() closes the
+                    // top-most layer and returns true if it handled it
+                    callJs("window.BC_BACK && window.BC_BACK()");
+                } else {
+                    // nothing to go back to -> go to the phone home screen,
+                    // keeping the app alive in Recents (like every real app)
+                    moveTaskToBack(true);
+                }
             }
         });
     }
@@ -649,6 +665,12 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public String getPendingShare() {
             return consumePendingShare();
+        }
+
+        /** the web app tells us whether back should close something */
+        @JavascriptInterface
+        public void setBackAvailable(boolean available) {
+            webCanGoBack = available;
         }
 
         @JavascriptInterface
