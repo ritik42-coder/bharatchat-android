@@ -51,6 +51,9 @@ dependencies {
     implementation project(':capacitor-cordova-android-plugins')
 
     // push notifications (Firebase Cloud Messaging)
+    // offline nearby chat + file sharing (works with no internet)
+    implementation 'com.google.android.gms:play-services-nearby:19.3.0'
+
     implementation platform('com.google.firebase:firebase-bom:33.7.0')
     implementation 'com.google.firebase:firebase-messaging'
         // Fingerprint / biometric unlock (App Lock)
